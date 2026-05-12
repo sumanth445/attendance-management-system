@@ -1,0 +1,48 @@
+import base64
+import io
+import numpy as np
+from PIL import Image
+import face_recognition
+from typing import Optional
+
+
+def decode_base64_image(b64_string: str) -> np.ndarray:
+    """Decode a base64 image string to numpy array (RGB)."""
+    if "," in b64_string:
+        b64_string = b64_string.split(",")[1]
+    image_bytes = base64.b64decode(b64_string)
+    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    return np.array(image)
+
+
+def get_face_encodings(image_array: np.ndarray) -> list:
+    """Return list of 128-d face encodings found in image."""
+    locations = face_recognition.face_locations(image_array, model="hog")
+    if not locations:
+        return []
+    encodings = face_recognition.face_encodings(image_array, locations)
+    return encodings
+
+
+def get_single_face_encoding(image_array: np.ndarray) -> Optional[np.ndarray]:
+    """
+    Returns encoding if exactly one face found, else None.
+    Raises ValueError with descriptive message.
+    """
+    encodings = get_face_encodings(image_array)
+    if len(encodings) == 0:
+        raise ValueError("No face detected in the image. Please ensure your face is clearly visible.")
+    if len(encodings) > 1:
+        raise ValueError("Multiple faces detected. Please ensure only one person is in the frame.")
+    return encodings[0]
+
+
+def compare_faces(known_encoding: np.ndarray, unknown_encoding: np.ndarray, tolerance: float = 0.50) -> tuple[bool, float]:
+    """
+    Compare two face encodings.
+    Returns (is_match, confidence_score 0-1).
+    """
+    distance = face_recognition.face_distance([known_encoding], unknown_encoding)[0]
+    is_match = bool(distance <= tolerance)
+    confidence = float(max(0.0, 1.0 - distance))
+    return is_match, confidence

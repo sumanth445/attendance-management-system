@@ -1,0 +1,215 @@
+# import os
+# import pickle
+# import numpy as np
+# from app.core.face_utils import (
+#     decode_base64_image,
+#     get_single_face_encoding,
+#     compare_faces,
+# )
+# from app.core.config import STUDENTS_FACE_DIR, TEACHERS_FACE_DIR, FACE_TOLERANCE
+
+
+# def _face_path(user_id: str, role: str) -> str:
+#     directory = STUDENTS_FACE_DIR if role == "student" else TEACHERS_FACE_DIR
+#     return os.path.join(directory, f"{user_id}.pkl")
+
+
+# def save_face_encoding(user_id: str, role: str, b64_image: str) -> None:
+#     """Encode face from base64 image and persist to disk."""
+#     image_array = decode_base64_image(b64_image)
+#     encoding = get_single_face_encoding(image_array)   # raises ValueError if bad
+#     path = _face_path(user_id, role)
+#     with open(path, "wb") as f:
+#         pickle.dump(encoding, f)
+
+
+# def load_face_encoding(user_id: str, role: str) -> np.ndarray:
+#     """Load stored face encoding from disk."""
+#     path = _face_path(user_id, role)
+#     if not os.path.exists(path):
+#         raise FileNotFoundError(f"No face registered for {user_id}")
+#     with open(path, "rb") as f:
+#         return pickle.load(f)
+
+
+# def verify_face(user_id: str, role: str, b64_image: str) -> tuple[bool, float]:
+#     """
+#     Verify that b64_image matches the registered face for user_id.
+#     Returns (is_match: bool, confidence: float).
+#     Raises ValueError if no face detected or multiple faces.
+#     Raises FileNotFoundError if no registered face.
+#     """
+#     image_array = decode_base64_image(b64_image)
+#     live_encoding = get_single_face_encoding(image_array)
+#     stored_encoding = load_face_encoding(user_id, role)
+#     return compare_faces(stored_encoding, live_encoding, tolerance=FACE_TOLERANCE)
+
+
+# def delete_face_encoding(user_id: str, role: str) -> bool:
+#     path = _face_path(user_id, role)
+#     if os.path.exists(path):
+#         os.remove(path)
+#         return True
+#     return False
+import os
+import pickle
+import numpy as np
+import face_recognition
+from app.core.face_utils import (
+    decode_base64_image,
+    get_single_face_encoding,
+    compare_faces,
+)
+from app.core.config import STUDENTS_FACE_DIR, TEACHERS_FACE_DIR, FACE_TOLERANCE
+
+
+# ------------------------------
+# INTERNAL HELPERS
+# ------------------------------
+
+def _face_path(user_id: str, role: str) -> str:
+    directory = STUDENTS_FACE_DIR if role == "student" else TEACHERS_FACE_DIR
+    return os.path.join(directory, f"{user_id}.pkl")
+
+
+def _get_all_stored_encodings(exclude_user_id: str = None) -> list[tuple[str, str, np.ndarray]]:
+    """
+    Load ALL face encodings from both student and teacher directories.
+    Returns list of (user_id, role, encoding).
+    Optionally exclude a specific user_id (useful during update).
+    """
+    results = []
+
+    for role, directory in [("student", STUDENTS_FACE_DIR), ("teacher", TEACHERS_FACE_DIR)]:
+        if not os.path.exists(directory):
+            continue
+        for filename in os.listdir(directory):
+            if not filename.endswith(".pkl"):
+                continue
+            uid = filename.replace(".pkl", "")
+            if exclude_user_id and uid == exclude_user_id:
+                continue
+            filepath = os.path.join(directory, filename)
+            try:
+                with open(filepath, "rb") as f:
+                    encoding = pickle.load(f)
+                results.append((uid, role, encoding))
+            except Exception:
+                continue  # Skip corrupted files
+
+    return results
+
+
+# ------------------------------
+# DUPLICATE FACE CHECK
+# ------------------------------
+
+def check_face_already_registered(
+    new_encoding: np.ndarray,
+    exclude_user_id: str = None
+) -> tuple[bool, str | None, str | None]:
+    """
+    Compare new face encoding against ALL stored encodings.
+
+    Returns:
+        (is_duplicate: bool, matched_user_id: str | None, matched_role: str | None)
+
+    Usage:
+        - On registration: exclude_user_id=None
+        - On face update: exclude_user_id=current_user_id
+    """
+    all_stored = _get_all_stored_encodings(exclude_user_id=exclude_user_id)
+
+    if not all_stored:
+        return False, None, None
+
+    for uid, role, stored_encoding in all_stored:
+        # face_recognition.compare_faces returns list of booleans
+        match_results = face_recognition.compare_faces(
+            [stored_encoding],
+            new_encoding,
+            tolerance=FACE_TOLERANCE
+        )
+        if match_results[0]:
+            return True, uid, role
+
+    return False, None, None
+
+
+# ------------------------------
+# SAVE FACE ENCODING
+# ------------------------------
+
+def save_face_encoding(user_id: str, role: str, b64_image: str) -> None:
+    """
+    Encode face from base64 image, check for duplicates, and persist to disk.
+    Raises ValueError if face already registered with another account.
+    """
+    image_array = decode_base64_image(b64_image)
+    encoding = get_single_face_encoding(image_array)  # raises ValueError if bad
+
+    # ✅ Duplicate face check BEFORE saving
+    is_dup, matched_uid, matched_role = check_face_already_registered(
+        new_encoding=encoding,
+        exclude_user_id=user_id  # allow re-registration of same user (e.g., face update)
+    )
+
+    if is_dup:
+        raise ValueError(
+            f"This face is already registered with another account "
+            f"(User ID: {matched_uid}, Role: {matched_role}). "
+            f"Duplicate registrations are not allowed."
+        )
+
+    # ✅ Safe to save
+    path = _face_path(user_id, role)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        pickle.dump(encoding, f)
+
+
+# ------------------------------
+# LOAD FACE ENCODING
+# ------------------------------
+
+def load_face_encoding(user_id: str, role: str) -> np.ndarray:
+    """Load stored face encoding from disk."""
+    path = _face_path(user_id, role)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"No face registered for {user_id}")
+    with open(path, "rb") as f:
+        return pickle.load(f)
+
+
+# ------------------------------
+# VERIFY FACE (for attendance)
+# ------------------------------
+
+def verify_face(user_id: str, role: str, b64_image: str) -> tuple[bool, float]:
+    """
+    Verify that b64_image matches the registered face for user_id.
+
+    Returns:
+        (is_match: bool, confidence: float)
+
+    Raises:
+        ValueError: if no face detected or multiple faces in image.
+        FileNotFoundError: if no registered face found for user_id.
+    """
+    image_array = decode_base64_image(b64_image)
+    live_encoding = get_single_face_encoding(image_array)
+    stored_encoding = load_face_encoding(user_id, role)
+    return compare_faces(stored_encoding, live_encoding, tolerance=FACE_TOLERANCE)
+
+
+# ------------------------------
+# DELETE FACE ENCODING
+# ------------------------------
+
+def delete_face_encoding(user_id: str, role: str) -> bool:
+    """Remove stored face encoding from disk."""
+    path = _face_path(user_id, role)
+    if os.path.exists(path):
+        os.remove(path)
+        return True
+    return False

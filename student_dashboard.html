@@ -1,0 +1,70 @@
+# from sqlalchemy import Column, Integer, String, Boolean, DateTime
+# from sqlalchemy.sql import func
+# from db.database import Base
+# from passlib.context import CryptContext
+# import hashlib
+
+# pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+# class User(Base):
+#     __tablename__ = "users"
+
+#     id = Column(Integer, primary_key=True, index=True)
+#     user_id = Column(String, unique=True, index=True, nullable=False)   # e.g. STU001 / TCH001
+#     name = Column(String, nullable=False)
+#     email = Column(String, unique=True, index=True, nullable=False)
+#     hashed_password = Column(String, nullable=False)
+#     role = Column(String, nullable=False)          # "student" | "teacher"
+#     department = Column(String, nullable=True)
+#     face_registered = Column(Boolean, default=False)
+#     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+#     def verify_password(self, plain_password: str) -> bool:
+#         return pwd_context.verify(plain_password, self.hashed_password)
+
+
+
+#     @staticmethod
+#     def hash_password(plain_password: str) -> str:
+#         # Handle long passwords safely
+#         if len(plain_password) > 72:
+#             plain_password = hashlib.sha256(plain_password.encode()).hexdigest()
+#         return pwd_context.hash(plain_password)
+
+
+
+from sqlalchemy import Column, Integer, String, Boolean, DateTime
+from sqlalchemy.sql import func
+from db.database import Base
+from passlib.context import CryptContext
+import hashlib
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(String, unique=True, index=True, nullable=False)   # e.g. STU001 / TCH001
+    name = Column(String, nullable=False)
+    email = Column(String, unique=True, index=True, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    role = Column(String, nullable=False)                                # "student" | "teacher"
+    department = Column(String, nullable=True)
+    face_registered = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    def verify_password(self, plain_password: str) -> bool:
+        return pwd_context.verify(plain_password, self.hashed_password)
+
+    @staticmethod
+    def hash_password(plain_password: str) -> str:
+        # Handle long passwords safely (bcrypt limit is 72 bytes)
+        if len(plain_password) > 72:
+            plain_password = hashlib.sha256(plain_password.encode()).hexdigest()
+        return pwd_context.hash(plain_password)
+
+    def __repr__(self) -> str:
+        return f"<User id={self.user_id} name={self.name} role={self.role}>"

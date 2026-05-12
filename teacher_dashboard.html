@@ -1,0 +1,490 @@
+# # from datetime import datetime, date, timezone
+# # from sqlalchemy.orm import Session
+# # from sqlalchemy import func
+# # from app.models.attendance import AttendanceRecord
+# # from app.models.user import User
+# # from typing import Optional
+
+
+# # def get_today_str() -> str:
+# #     return date.today().isoformat()
+
+
+# # def get_today_record(db: Session, student_id: str) -> Optional[AttendanceRecord]:
+# #     return (
+# #         db.query(AttendanceRecord)
+# #         .filter(
+# #             AttendanceRecord.student_id == student_id,
+# #             AttendanceRecord.date == get_today_str(),
+# #         )
+# #         .first()
+# #     )
+
+
+# # def punch_in(db: Session, student_id: str, student_name: str, confidence: float) -> AttendanceRecord:
+# #     today = get_today_str()
+# #     record = get_today_record(db, student_id)
+# #     if record:
+# #         if record.punch_in:
+# #             raise ValueError("Already punched in today.")
+# #     else:
+# #         record = AttendanceRecord(
+# #             student_id=student_id,
+# #             student_name=student_name,
+# #             date=today,
+# #             status="incomplete",
+# #         )
+# #         db.add(record)
+
+# #     record.punch_in = datetime.now(timezone.utc)
+# #     record.punch_in_confidence = confidence
+# #     record.status = "incomplete"
+# #     db.commit()
+# #     db.refresh(record)
+# #     return record
+
+
+# # def punch_out(db: Session, student_id: str, confidence: float) -> AttendanceRecord:
+# #     record = get_today_record(db, student_id)
+# #     if not record or not record.punch_in:
+# #         raise ValueError("No punch-in found for today. Please punch in first.")
+# #     if record.punch_out:
+# #         raise ValueError("Already punched out today.")
+
+# #     record.punch_out = datetime.now(timezone.utc)
+# #     record.punch_out_confidence = confidence
+# #     record.status = "present"
+# #     db.commit()
+# #     db.refresh(record)
+# #     return record
+
+
+# # def get_student_history(db: Session, student_id: str, limit: int = 30) -> list[AttendanceRecord]:
+# #     return (
+# #         db.query(AttendanceRecord)
+# #         .filter(AttendanceRecord.student_id == student_id)
+# #         .order_by(AttendanceRecord.date.desc())
+# #         .limit(limit)
+# #         .all()
+# #     )
+
+
+# # def get_all_records(db: Session, date_filter: Optional[str] = None) -> list[AttendanceRecord]:
+# #     q = db.query(AttendanceRecord)
+# #     if date_filter:
+# #         q = q.filter(AttendanceRecord.date == date_filter)
+# #     return q.order_by(AttendanceRecord.date.desc(), AttendanceRecord.student_id).all()
+
+
+# # def teacher_override(db: Session, record_id: int, status: str, teacher_id: str) -> AttendanceRecord:
+# #     record = db.query(AttendanceRecord).filter(AttendanceRecord.id == record_id).first()
+# #     if not record:
+# #         raise ValueError("Record not found.")
+# #     record.status = status
+# #     record.marked_by = teacher_id
+# #     db.commit()
+# #     db.refresh(record)
+# #     return record
+
+
+# # def get_student_stats(db: Session, student_id: str) -> dict:
+# #     total = db.query(func.count(AttendanceRecord.id)).filter(
+# #         AttendanceRecord.student_id == student_id
+# #     ).scalar()
+# #     present = db.query(func.count(AttendanceRecord.id)).filter(
+# #         AttendanceRecord.student_id == student_id,
+# #         AttendanceRecord.status == "present",
+# #     ).scalar()
+# #     return {"total": total, "present": present, "absent": total - present}
+
+
+
+# from datetime import datetime, date, timezone, timedelta
+# from sqlalchemy.orm import Session
+# from sqlalchemy import func
+# from app.models.attendance import AttendanceRecord
+# from app.models.user import User
+# from typing import Optional
+
+# # ------------------------------
+# # TIMEZONE (IST)
+# # ------------------------------
+# IST = timezone(timedelta(hours=5, minutes=30))
+
+
+# # ------------------------------
+# # HELPERS
+# # ------------------------------
+# def get_today_str() -> str:
+#     return date.today().isoformat()
+
+
+# def get_today_record(db: Session, student_id: str) -> Optional[AttendanceRecord]:
+#     return (
+#         db.query(AttendanceRecord)
+#         .filter(
+#             AttendanceRecord.student_id == student_id,
+#             AttendanceRecord.date == get_today_str(),
+#         )
+#         .first()
+#     )
+
+
+# # ------------------------------
+# # PUNCH IN
+# # ------------------------------
+# def punch_in(db: Session, student_id: str, student_name: str, confidence: float) -> AttendanceRecord:
+#     today = get_today_str()
+#     record = get_today_record(db, student_id)
+
+#     if record:
+#         if record.punch_in:
+#             raise ValueError("Already punched in today.")
+#     else:
+#         record = AttendanceRecord(
+#             student_id=student_id,
+#             student_name=student_name,
+#             date=today,
+#             status="incomplete",
+#         )
+#         db.add(record)
+
+#     # ✅ IST TIME
+#     record.punch_in = datetime.now(IST)
+#     record.punch_in_confidence = confidence
+#     record.status = "incomplete"
+
+#     db.commit()
+#     db.refresh(record)
+#     return record
+
+
+# # ------------------------------
+# # PUNCH OUT
+# # ------------------------------
+# def punch_out(db: Session, student_id: str, confidence: float) -> AttendanceRecord:
+#     record = get_today_record(db, student_id)
+
+#     if not record or not record.punch_in:
+#         raise ValueError("No punch-in found for today. Please punch in first.")
+
+#     if record.punch_out:
+#         raise ValueError("Already punched out today.")
+
+#     # ✅ IST TIME
+#     record.punch_out = datetime.now(IST)
+#     record.punch_out_confidence = confidence
+#     record.status = "present"
+
+#     db.commit()
+#     db.refresh(record)
+#     return record
+
+
+# # ------------------------------
+# # STUDENT HISTORY
+# # ------------------------------
+# def get_student_history(db: Session, student_id: str, limit: int = 30) -> list[AttendanceRecord]:
+#     return (
+#         db.query(AttendanceRecord)
+#         .filter(AttendanceRecord.student_id == student_id)
+#         .order_by(AttendanceRecord.date.desc())
+#         .limit(limit)
+#         .all()
+#     )
+
+
+# # ------------------------------
+# # GET ALL RECORDS
+# # ------------------------------
+# def get_all_records(db: Session, date_filter: Optional[str] = None) -> list[AttendanceRecord]:
+#     q = db.query(AttendanceRecord)
+
+#     if date_filter:
+#         q = q.filter(AttendanceRecord.date == date_filter)
+
+#     return q.order_by(AttendanceRecord.date.desc(), AttendanceRecord.student_id).all()
+
+
+# # ------------------------------
+# # TEACHER OVERRIDE
+# # ------------------------------
+# def teacher_override(db: Session, record_id: int, status: str, teacher_id: str) -> AttendanceRecord:
+#     record = db.query(AttendanceRecord).filter(AttendanceRecord.id == record_id).first()
+
+#     if not record:
+#         raise ValueError("Record not found.")
+
+#     record.status = status
+#     record.marked_by = teacher_id
+
+#     db.commit()
+#     db.refresh(record)
+#     return record
+
+
+# # ------------------------------
+# # STUDENT STATS
+# # ------------------------------
+# def get_student_stats(db: Session, student_id: str) -> dict:
+#     total = db.query(func.count(AttendanceRecord.id)).filter(
+#         AttendanceRecord.student_id == student_id
+#     ).scalar()
+
+#     present = db.query(func.count(AttendanceRecord.id)).filter(
+#         AttendanceRecord.student_id == student_id,
+#         AttendanceRecord.status == "present",
+#     ).scalar()
+
+#     return {
+#         "total": total,
+#         "present": present,
+#         "absent": total - present
+#     }
+
+
+# # ------------------------------
+# # OPTIONAL: FORMAT TIME (FOR UI)
+# # ------------------------------
+# def format_time(dt):
+#     if not dt:
+#         return None
+#     return dt.strftime("%d %b %Y, %I:%M %p")
+
+
+# # ------------------------------
+# # OPTIONAL: GET FORMATTED RECORD
+# # ------------------------------
+# def get_formatted_record(record: AttendanceRecord) -> dict:
+#     return {
+#         "student_id": record.student_id,
+#         "student_name": record.student_name,
+#         "date": record.date,
+#         "punch_in": format_time(record.punch_in),
+#         "punch_out": format_time(record.punch_out),
+#         "status": record.status,
+#         "confidence_in": record.punch_in_confidence,
+#         "confidence_out": record.punch_out_confidence,
+#     }
+
+
+
+from datetime import datetime, date, timezone, timedelta
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from app.models.attendance import AttendanceRecord
+from app.models.user import User
+from typing import Optional
+
+# ------------------------------
+# TIMEZONE (IST)
+# ------------------------------
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+# ------------------------------
+# HELPERS
+# ------------------------------
+
+def get_today_str() -> str:
+    return date.today().isoformat()
+
+
+def get_today_record(db: Session, student_id: str) -> Optional[AttendanceRecord]:
+    return (
+        db.query(AttendanceRecord)
+        .filter(
+            AttendanceRecord.student_id == student_id,
+            AttendanceRecord.date == get_today_str(),
+        )
+        .first()
+    )
+
+
+# ------------------------------
+# PUNCH IN
+# ------------------------------
+
+def punch_in(
+    db: Session,
+    student_id: str,
+    student_name: str,
+    confidence: float
+) -> AttendanceRecord:
+    today = get_today_str()
+    record = get_today_record(db, student_id)
+
+    if record:
+        if record.punch_in:
+            raise ValueError("Already punched in today.")
+    else:
+        record = AttendanceRecord(
+            student_id=student_id,
+            student_name=student_name,
+            date=today,
+            status="incomplete",
+        )
+        db.add(record)
+
+    record.punch_in = datetime.now(IST)
+    record.punch_in_confidence = confidence
+    record.status = "incomplete"
+
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+# ------------------------------
+# PUNCH OUT
+# ------------------------------
+
+def punch_out(
+    db: Session,
+    student_id: str,
+    confidence: float
+) -> AttendanceRecord:
+    record = get_today_record(db, student_id)
+
+    if not record or not record.punch_in:
+        raise ValueError("No punch-in found for today. Please punch in first.")
+
+    if record.punch_out:
+        raise ValueError("Already punched out today.")
+
+    record.punch_out = datetime.now(IST)
+    record.punch_out_confidence = confidence
+    record.status = "present"
+
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+# ------------------------------
+# STUDENT HISTORY
+# ------------------------------
+
+def get_student_history(
+    db: Session,
+    student_id: str,
+    limit: int = 30
+) -> list[AttendanceRecord]:
+    return (
+        db.query(AttendanceRecord)
+        .filter(AttendanceRecord.student_id == student_id)
+        .order_by(AttendanceRecord.date.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+# ------------------------------
+# GET ALL RECORDS
+# ------------------------------
+
+def get_all_records(
+    db: Session,
+    date_filter: Optional[str] = None
+) -> list[AttendanceRecord]:
+    q = db.query(AttendanceRecord)
+
+    if date_filter:
+        q = q.filter(AttendanceRecord.date == date_filter)
+
+    return q.order_by(
+        AttendanceRecord.date.desc(),
+        AttendanceRecord.student_id
+    ).all()
+
+
+# ------------------------------
+# TEACHER OVERRIDE
+# ------------------------------
+
+def teacher_override(
+    db: Session,
+    record_id: int,
+    status: str,
+    teacher_id: str
+) -> AttendanceRecord:
+    record = db.query(AttendanceRecord).filter(
+        AttendanceRecord.id == record_id
+    ).first()
+
+    if not record:
+        raise ValueError("Record not found.")
+
+    record.status = status
+    record.marked_by = teacher_id
+
+    db.commit()
+    db.refresh(record)
+    return record
+
+
+# ------------------------------
+# STUDENT STATS
+# ------------------------------
+
+def get_student_stats(db: Session, student_id: str) -> dict:
+    total = db.query(func.count(AttendanceRecord.id)).filter(
+        AttendanceRecord.student_id == student_id
+    ).scalar()
+
+    present = db.query(func.count(AttendanceRecord.id)).filter(
+        AttendanceRecord.student_id == student_id,
+        AttendanceRecord.status == "present",
+    ).scalar()
+
+    return {
+        "total": total,
+        "present": present,
+        "absent": total - present,
+        "attendance_percentage": round((present / total * 100), 2) if total > 0 else 0.0
+    }
+
+
+# ------------------------------
+# FORMAT TIME (FOR UI)
+# ------------------------------
+
+def format_time(dt) -> Optional[str]:
+    if not dt:
+        return None
+    return dt.strftime("%d %b %Y, %I:%M %p")
+
+
+# ------------------------------
+# GET FORMATTED RECORD
+# ------------------------------
+
+def get_formatted_record(record: AttendanceRecord) -> dict:
+    return {
+        "student_id": record.student_id,
+        "student_name": record.student_name,
+        "date": record.date,
+        "punch_in": format_time(record.punch_in),
+        "punch_out": format_time(record.punch_out),
+        "status": record.status,
+        "confidence_in": record.punch_in_confidence,
+        "confidence_out": record.punch_out_confidence,
+    }
+
+
+# ------------------------------
+# BULK STATS (for dashboard)
+# ------------------------------
+
+def get_all_student_stats(db: Session) -> list[dict]:
+    """Return attendance summary for every student."""
+    users = db.query(User).filter(User.role == "student").all()
+    stats = []
+    for user in users:
+        s = get_student_stats(db, user.user_id)
+        stats.append({
+            "student_id": user.user_id,
+            "name": user.name,
+            **s
+        })
+    return stats
